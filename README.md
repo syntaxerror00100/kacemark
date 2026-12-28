@@ -2,8 +2,6 @@
 
 A walkable 3D house in three.js. No build step: it is a plain static website.
 
-**Walk through it:** https://syntaxerror00100.github.io/kacemark/
-
 **Run it on your computer:** `npx serve .` (or `python3 -m http.server`) in this folder, then open the address it prints. Opening index.html by double-click will not work.
 
 **Put it on the web:** drag this folder onto app.netlify.com/drop, or upload it to Vercel, GitHub Pages or any web host.
