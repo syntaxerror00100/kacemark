@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kacemark</title>
+<meta name="claude:search" content="A walkable 3D house in the browser: a two-storey modern Filipino home with a touch of Paris. A short film builds it from a floor plan on a kitchen counter, then you stroll through the rooms, stairs, balconies and garden, change the time from day to sunset to night, and jump between rooms on a map. Architectural walkthrough, virtual house tour, three.js interior visualisation.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./js/lib/three.min.js"}}</script>
+<link rel="modulepreload" href="js/lib/three.min.js">
+<link rel="modulepreload" href="js/lib/meshopt_decoder.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/loader.js">
+<link rel="modulepreload" href="js/env.js">
+<link rel="modulepreload" href="js/house.js">
+<link rel="modulepreload" href="js/sky.js">
+<link rel="modulepreload" href="js/life.js">
+<link rel="modulepreload" href="js/post.js">
+<link rel="modulepreload" href="js/intro.js">
+<link rel="modulepreload" href="js/walk.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/shaders.js">
+</head>
+<body class="loading">
+<canvas id="view" tabindex="0" aria-label="3D view of the house"></canvas>
+
+<section id="load" aria-live="polite">
+  <svg id="sheet" viewBox="-1.6 -17.4 20.6 20" aria-hidden="true"></svg>
+  <div class="cap"><h1>Kacemark</h1><p id="msg">Drawing the plan</p><p id="pct">0%</p></div>
+  <div id="slow" hidden><p id="slowT"></p><small id="slowS"></small><button id="slowB" type="button">Try again</button></div>
+</section>
+<script>
+// Never a silent stop: if the loading screen has not moved for a while, or a part of the page did not arrive, say so and offer another try.
+{
+  const $ = id => document.getElementById(id); let last = '', quiet = 0, bad = '';
+  const tell = t => { $('slow').hidden = false; $('slowT').textContent = t; $('slowS').textContent = 'Stopped at ' + $('pct').textContent + ' (' + (bad || (window.__loadState ? window.__loadState() : 'starting')) + ')'; };
+  let miss = ''; const file = u => u.replace(/[?#].*/, '').split('/').pop();
+  addEventListener('error', e => { const t = e.target; if (t?.tagName === 'LINK') { miss = file(t.href); return; } if (t?.tagName === 'SCRIPT') bad = 'did not arrive: ' + (miss || file(t.src)); else if (e.message && !window.__loadState) bad = String(e.message).slice(0, 120); if (bad && document.body.classList.contains('loading')) tell('A part of the page did not load.'); }, true);
+  $('slowB').onclick = () => location.reload();
+  const timer = setInterval(() => {
+    if (!document.body.classList.contains('loading')) return clearInterval(timer); if (document.hidden) return;
+    const now = $('pct').textContent + $('msg').textContent; if (now !== last) { last = now; quiet = 0; if (!bad) $('slow').hidden = true; return; }
+    if (++quiet >= 20) tell('This is taking longer than it should. It keeps trying by itself.');
+  }, 1000);
+}
+</script>
+
+<section id="fail" hidden><div><h1>This one needs 3D graphics</h1><p id="why"></p><button id="retry" type="button">Try again</button></div></section>
+
+<div id="film"><button id="skip" type="button">Skip to the house</button></div>
+
+<div id="hud">
+  <i id="dot" aria-hidden="true"></i>
+  <p id="room" aria-live="polite"></p>
+  <nav id="tools" aria-label="Tools">
+    <button id="bMap" type="button" aria-label="Rooms and map" title="Rooms and map (M)"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 12h8m0-7v9m0 5v-2m4-12v6h4"/></svg></button>
+    <button id="bReplay" type="button" aria-label="Watch it being built" title="Watch it being built (B)"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.3-5.2M7.5 3v4h4"/><path d="M10.5 9.5v5l4-2.5z"/></svg></button>
+    <button id="bSound" type="button" aria-label="Garden sounds" aria-pressed="false" title="Garden sounds"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l4 3V7L7 10z"/><path class="w" d="M14.5 9.5a4 4 0 0 1 0 5M17 7a8 8 0 0 1 0 10"/></svg></button>
+    <button id="bPhoto" type="button" aria-label="Hide the controls for a photo" title="Hide controls (P)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
+    <button id="bFull" type="button" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button id="bHelp" type="button" aria-label="Help" title="Help (H)"><svg viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.4 2.7c-1 .5-1.4 1-1.4 2.1M12 17.2v.3"/></svg></button>
+  </nav>
+
+  <aside id="map" aria-label="Map"><div class="tabs"><button type="button" data-f="0" aria-pressed="true">Ground floor</button><button type="button" data-f="1" aria-pressed="false">Upstairs</button></div><canvas id="plan" width="480" height="480" role="img" aria-label="Floor plan. Choose a room to go there."></canvas><div id="rooms"></div></aside>
+
+  <div id="hint" role="status"></div>
+  <div id="stick" aria-hidden="true"><i></i></div>
+
+  <form id="sky" aria-label="Time of day">
+    <button type="button" data-t="0"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg><span>Day</span></button>
+    <button type="button" data-t="0.5"><svg viewBox="0 0 24 24"><path d="M3 17h18M7 20h10M7.5 17a4.5 4.5 0 0 1 9 0M12 5v4M5 9.5l1.8 1.8M19 9.5l-1.8 1.8"/></svg><span>Sunset</span></button>
+    <button type="button" data-t="1"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg><span>Night</span></button>
+    <label for="tod">Time of day<input id="tod" type="range" min="0" max="1" step="0.005" value="0.5"></label>
+  </form>
+</div>
+
+<dialog id="help">
+  <h2 tabindex="-1" autofocus>Getting around</h2>
+  <dl id="keys"></dl>
+  <div id="comfort">
+    <label for="fov">Width of the view</label>
+    <input id="fov" type="range" min="60" max="95" step="1" value="75">
+    <label class="sw"><input id="dotOn" type="checkbox" checked>Dot in the middle (helps against motion sickness)</label>
+  </div>
+  <p class="credit">Models &amp; textures: Poly Haven (CC0). Truck cab, doors and bed: <a href="https://sketchfab.com/3d-models/ford-ranger-raptor-fffd6f07668a467095718c5e062348e2" target="_blank" rel="noopener">Ford ranger raptor</a> by haraldina, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified</p>
+  <button id="helpX" type="button">Start walking</button>
+</dialog>
+<button id="unhide" type="button" hidden>Show controls</button>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
